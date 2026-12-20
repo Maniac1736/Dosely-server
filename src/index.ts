@@ -3,6 +3,7 @@ import cors from "cors";
 import express, { type RequestHandler } from "express";
 import { config } from "./config.js";
 import { errorHandler, sendError } from "./errors.js";
+import { prescriptionRouter } from "./prescription.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -51,6 +52,8 @@ app.use(
 app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
+
+app.use(prescriptionRouter);
 
 app.use((_req, res) => sendError(res, 404, "not_found", "Not found."));
 app.use(errorHandler);
