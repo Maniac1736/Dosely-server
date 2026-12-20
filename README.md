@@ -6,12 +6,13 @@ The model is told to transcribe only what is written. It must never invent, sugg
 
 ## Endpoints
 
-### `GET /health`
+### `GET /` and `GET /health`
 
-Returns `{ "ok": true }`. Use it for health checks.
+Both return `200 { "ok": true, "configured": true }`. Use either one for health checks. They return 200 as soon as the process is up. `configured` is `false` while `GEMINI_API_KEY` or `FIREBASE_PROJECT_ID` is missing.
 
 ### `POST /v1/read-prescription`
 
+- **Config:** until `GEMINI_API_KEY` and `FIREBASE_PROJECT_ID` are set, it returns `503 { "error": { "code": "not_configured", "message": "Server is missing GEMINI_API_KEY" } }`. The message names every missing variable.
 - **Auth:** `Authorization: Bearer <Firebase ID token>`. Otherwise: `401`.
 - **Body:** `{ "imageBase64": "<base64>", "mimeType": "image/jpeg" | "image/png" }`. The base64 string can be up to 4 MB (about a 3 MB photo). A `data:image/...;base64,` prefix is accepted. The server checks that the bytes really are a JPEG or PNG. Anything else: `400`.
 - **Rate limit:** 20 requests per user per hour, kept in memory. Over the limit: `429` with a `Retry-After` header.
@@ -58,6 +59,7 @@ Every error looks like `{ "error": { "code": "...", "message": "..." } }`. The m
 | 404 | `not_found` | Unknown route |
 | 429 | `rate_limited` | More than 20 scans in an hour |
 | 502 | `reader_unavailable` | Gemini failed or returned something unusable |
+| 503 | `not_configured` | `GEMINI_API_KEY` or `FIREBASE_PROJECT_ID` is not set |
 | 500 | `internal_error` | Anything else |
 
 ### Privacy and logging
@@ -66,13 +68,15 @@ Images and results are never logged or stored. Each request logs one JSON line w
 
 ## Environment variables
 
-| Name | Required | Default | Description |
+| Name | Needed for scanning | Default | Description |
 | --- | --- | --- | --- |
 | `GEMINI_API_KEY` | yes | | Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey) |
 | `GEMINI_MODEL` | no | `gemini-flash-latest` | Gemini model name |
 | `FIREBASE_PROJECT_ID` | yes | | Firebase project whose ID tokens are accepted (`dosely-9ade6`) |
 | `ALLOWED_ORIGINS` | no | none | Comma-separated web origins allowed by CORS, e.g. `https://dosely-9ade6.web.app` |
 | `PORT` | no | `3000` | Port to listen on (the server binds to `0.0.0.0`) |
+
+The server starts even when a variable is missing. It logs one line per missing variable, by name, for example `Environment variable GEMINI_API_KEY is not set`, and the prescription endpoint returns 503 until you set it and restart.
 
 No Firebase service account is needed. ID tokens are checked against Google's public keys and the project ID.
 
@@ -132,7 +136,7 @@ curl -s http://localhost:3000/v1/read-prescription \
 4. Build command: `npm ci && npm run build`. The build needs dev dependencies (TypeScript), so don't set `NODE_ENV=production` for the install step.
 5. Start command: `npm start`.
 6. Set the environment variables `GEMINI_API_KEY`, `FIREBASE_PROJECT_ID=dosely-9ade6`, `ALLOWED_ORIGINS` and, if you want, `GEMINI_MODEL`. Deployxa provides `PORT`.
-7. Set the health check path to `/health`.
-8. Deploy, then check `https://<your-service>/health` returns `{"ok":true}`.
+7. Health check: Deployxa's default `GET /` on port 3000 works. `/health` works too.
+8. Deploy, then check `https://<your-service>/` returns `{"ok":true,"configured":true}`. If `configured` is `false`, the deploy logs name the missing variable.
 
 The rate limit is kept in memory, so it resets on restart and counts each instance separately. That is fine for one instance. If you run several, move it to a shared store such as Redis.
