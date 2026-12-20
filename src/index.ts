@@ -8,7 +8,10 @@ import { prescriptionRouter } from "./prescription.js";
 const app = express();
 app.disable("x-powered-by");
 
-/** Logs only request id, hashed user id, status and duration. Never bodies. */
+/**
+ * One line per request: id, hashed user id, status, duration, and on failure the error code and a
+ * short upstream message (Firebase or Gemini). Never bodies, results or keys.
+ */
 const requestLog: RequestHandler = (req, res, next) => {
   const id = randomUUID();
   const start = process.hrtime.bigint();
@@ -23,7 +26,9 @@ const requestLog: RequestHandler = (req, res, next) => {
         path: req.path,
         status: res.statusCode,
         ms: Number((process.hrtime.bigint() - start) / 1_000_000n),
-        ...(res.locals.errorName ? { error: res.locals.errorName } : {}),
+        ...(res.locals.model ? { model: res.locals.model } : {}),
+        ...(res.locals.errorCode ? { code: res.locals.errorCode } : {}),
+        ...(res.locals.errorDetail ? { error: res.locals.errorDetail } : {}),
       }),
     );
   });
