@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type, type Schema } from "@google/genai";
+import { ApiError, GoogleGenAI, Type, type Schema } from "@google/genai";
 import { config } from "./config.js";
 
 // Created on first use so the server can start before GEMINI_API_KEY is set.
@@ -91,9 +91,36 @@ Time slots: morning 09:00, afternoon 14:00, night 21:00, bedtime 22:00.
 - Dates on Indian prescriptions are day-first (DD/MM/YYYY). Output "YYYY-MM-DD". If the date is ambiguous or unreadable, set it to null and add a warning.`;
 
 export class GeminiError extends Error {
-  constructor(readonly reason: string) {
-    super(reason);
+  constructor(
+    /** Gemini's HTTP status, or null when no response came back (timeout, network, bad output). */
+    readonly status: number | null,
+    /** Short description for the log, e.g. "gemini 404 models/x is not found". */
+    readonly detail: string,
+  ) {
+    super(detail);
   }
+}
+
+/** Turns an SDK error into a GeminiError. ApiError messages are JSON: {"error":{"code","message","status"}}. */
+function toGeminiError(err: unknown): GeminiError {
+  if (err instanceof GeminiError) return err;
+  const status = err instanceof ApiError ? err.status : null;
+  const raw = err instanceof Error ? err.message : String(err);
+  let message = raw;
+  try {
+    const parsed = JSON.parse(raw) as { error?: { message?: unknown } };
+    if (typeof parsed.error?.message === "string") message = parsed.error.message;
+  } catch {
+    // Not JSON: keep the raw message.
+  }
+  if (status === null) {
+    const name = err instanceof Error ? err.name : "";
+    if (name === "AbortError" || name === "TimeoutError" || /timed? ?out/i.test(raw)) {
+      return new GeminiError(null, "gemini timeout");
+    }
+    return new GeminiError(null, `gemini request failed: ${message}`);
+  }
+  return new GeminiError(status, `gemini ${status} ${message}`);
 }
 
 /** Sends the image to Gemini and returns the parsed (not yet validated) JSON. */
@@ -120,13 +147,12 @@ export async function readPrescriptionImage(imageBase64: string, mimeType: strin
     });
     text = response.text;
   } catch (err) {
-    const status = (err as { status?: number })?.status;
-    throw new GeminiError(status ? `gemini_http_${status}` : "gemini_request_failed");
+    throw toGeminiError(err);
   }
-  if (!text) throw new GeminiError("gemini_empty_response");
+  if (!text) throw new GeminiError(null, "gemini empty response");
   try {
     return JSON.parse(text);
   } catch {
-    throw new GeminiError("gemini_invalid_json");
+    throw new GeminiError(null, "gemini returned invalid JSON");
   }
 }

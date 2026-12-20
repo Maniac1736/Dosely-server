@@ -1,7 +1,7 @@
 import express, { Router, type RequestHandler } from "express";
 import { requireUser } from "./auth.js";
 import { config } from "./config.js";
-import { HttpError, sendError } from "./errors.js";
+import { HttpError, sendError, setErrorDetail } from "./errors.js";
 import { GeminiError, readPrescriptionImage } from "./gemini.js";
 import { rateLimitPerUser } from "./rateLimit.js";
 
@@ -146,6 +146,7 @@ export function normalize(raw: unknown): Prescription {
 /** 503 until GEMINI_API_KEY and FIREBASE_PROJECT_ID are set. Runs before auth, which needs them. */
 const requireConfigured: RequestHandler = (_req, res, next) => {
   if (config.configured) return next();
+  setErrorDetail(res, `config missing ${config.missing.join(", ")}`);
   sendError(res, 503, "not_configured", `Server is missing ${config.missing.join(", ")}`);
 };
 
@@ -167,8 +168,15 @@ prescriptionRouter.post(
       const raw = await readPrescriptionImage(image.data, image.mimeType);
       res.json(normalize(raw));
     } catch (err) {
-      res.locals.errorName = err instanceof GeminiError ? err.reason : "unknown";
-      sendError(res, 502, "reader_unavailable", "We couldn't read the prescription right now. Please try again in a moment.");
+      if (!(err instanceof GeminiError)) throw err;
+      setErrorDetail(res, err.detail);
+      sendError(
+        res,
+        502,
+        "gemini_error",
+        "We couldn't read the prescription right now. Please try again in a moment.",
+        { geminiStatus: err.status },
+      );
     }
   },
 );

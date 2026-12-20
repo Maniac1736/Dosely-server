@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { sendError } from "./errors.js";
+import { sendError, setErrorDetail } from "./errors.js";
 
 /** In-memory sliding-window limit per signed-in user (res.locals.uid). */
 export function rateLimitPerUser(max: number, windowMs: number): RequestHandler {
@@ -21,6 +21,7 @@ export function rateLimitPerUser(max: number, windowMs: number): RequestHandler 
       const retryAfter = Math.ceil((recent[0]! + windowMs - now) / 1000);
       hits.set(uid, recent);
       res.setHeader("Retry-After", String(retryAfter));
+      setErrorDetail(res, `rate ${max} per ${windowMs / 1000}s exceeded, retry in ${retryAfter}s`);
       sendError(res, 429, "rate_limited", "Too many prescription scans. Please try again later.");
       return;
     }
