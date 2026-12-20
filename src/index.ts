@@ -49,8 +49,9 @@ app.use(
   }),
 );
 
-app.get("/health", (_req, res) => {
-  res.json({ ok: true });
+// Health check for Deployxa: always 200 once the process is up, even before env vars are set.
+app.get(["/", "/health"], (_req, res) => {
+  res.json({ ok: true, configured: config.configured });
 });
 
 app.use(prescriptionRouter);
@@ -59,7 +60,9 @@ app.use((_req, res) => sendError(res, 404, "not_found", "Not found."));
 app.use(errorHandler);
 
 const server = app.listen(config.port, "0.0.0.0", () => {
-  console.log(JSON.stringify({ msg: "listening", port: config.port, model: config.geminiModel }));
+  console.log(
+    JSON.stringify({ msg: "listening", host: "0.0.0.0", port: config.port, configured: config.configured }),
+  );
 });
 server.requestTimeout = 90_000;
 
