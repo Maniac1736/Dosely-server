@@ -138,7 +138,7 @@ export function normalize(raw: unknown): Prescription {
 
 // ---------- route ----------
 
-/** 503 until every required environment variable is set. Runs before auth, which needs them. */
+/** 503 until GEMINI_API_KEY and FIREBASE_PROJECT_ID are set. Runs before auth, which needs them. */
 const requireConfigured: RequestHandler = (_req, res, next) => {
   if (config.configured) return next();
   sendError(res, 503, "not_configured", `Server is missing ${config.missing.join(", ")}`);
