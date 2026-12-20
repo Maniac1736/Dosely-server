@@ -1,21 +1,31 @@
-function required(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) {
-    console.error(`Missing required environment variable ${name}`);
-    process.exit(1);
-  }
-  return value;
+// Every variable is read by its literal name so deploy tools can detect them.
+const geminiApiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
+const firebaseProjectId = process.env.FIREBASE_PROJECT_ID?.trim() ?? "";
+const port = Number.parseInt(process.env.PORT ?? "", 10);
+
+/** Names of the variables the prescription endpoint cannot work without. */
+const missing: string[] = [];
+if (!geminiApiKey) missing.push("GEMINI_API_KEY");
+if (!firebaseProjectId) missing.push("FIREBASE_PROJECT_ID");
+
+for (const name of missing) {
+  console.error(
+    JSON.stringify({
+      level: "error",
+      msg: `Environment variable ${name} is not set. /v1/read-prescription returns 503 until it is.`,
+    }),
+  );
 }
 
-const port = Number(process.env.PORT ?? 3000);
-
 export const config = {
-  port: Number.isInteger(port) && port > 0 ? port : 3000,
-  geminiApiKey: required("GEMINI_API_KEY"),
+  port: port > 0 && port < 65536 ? port : 3000,
+  geminiApiKey,
   geminiModel: process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest",
-  firebaseProjectId: required("FIREBASE_PROJECT_ID"),
+  firebaseProjectId,
   allowedOrigins: (process.env.ALLOWED_ORIGINS ?? "")
     .split(",")
     .map((o) => o.trim().replace(/\/+$/, ""))
     .filter(Boolean),
+  missing,
+  configured: missing.length === 0,
 };

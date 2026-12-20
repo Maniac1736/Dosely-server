@@ -1,5 +1,6 @@
-import express, { Router } from "express";
+import express, { Router, type RequestHandler } from "express";
 import { requireUser } from "./auth.js";
+import { config } from "./config.js";
 import { sendError } from "./errors.js";
 import { GeminiError, readPrescriptionImage } from "./gemini.js";
 import { rateLimitPerUser } from "./rateLimit.js";
@@ -137,10 +138,17 @@ export function normalize(raw: unknown): Prescription {
 
 // ---------- route ----------
 
+/** 503 until every required environment variable is set. Runs before auth, which needs them. */
+const requireConfigured: RequestHandler = (_req, res, next) => {
+  if (config.configured) return next();
+  sendError(res, 503, "not_configured", `Server is missing ${config.missing.join(", ")}`);
+};
+
 export const prescriptionRouter = Router();
 
 prescriptionRouter.post(
   "/v1/read-prescription",
+  requireConfigured,
   requireUser, // authenticate before parsing a large body
   express.json({ limit: "4200kb" }),
   rateLimitPerUser(20, 60 * 60 * 1000),

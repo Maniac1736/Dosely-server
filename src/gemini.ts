@@ -1,10 +1,10 @@
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { config } from "./config.js";
 
-const ai = new GoogleGenAI({
-  apiKey: config.geminiApiKey,
-  httpOptions: { timeout: 60_000 },
-});
+// Created on first use so the server can start before GEMINI_API_KEY is set.
+let ai: GoogleGenAI | undefined;
+const client = () =>
+  (ai ??= new GoogleGenAI({ apiKey: config.geminiApiKey, httpOptions: { timeout: 60_000 } }));
 
 const str = (description: string): Schema => ({ type: Type.STRING, nullable: true, description });
 
@@ -100,7 +100,7 @@ export class GeminiError extends Error {
 export async function readPrescriptionImage(imageBase64: string, mimeType: string): Promise<unknown> {
   let text: string | undefined;
   try {
-    const response = await ai.models.generateContent({
+    const response = await client().models.generateContent({
       model: config.geminiModel,
       contents: [
         {
