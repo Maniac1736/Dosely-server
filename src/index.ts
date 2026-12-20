@@ -66,7 +66,13 @@ app.use(errorHandler);
 
 const server = app.listen(config.port, "0.0.0.0", () => {
   console.log(
-    JSON.stringify({ msg: "listening", host: "0.0.0.0", port: config.port, configured: config.configured }),
+    JSON.stringify({
+      msg: "listening",
+      host: "0.0.0.0",
+      port: config.port,
+      configured: config.configured,
+      model: config.geminiModel,
+    }),
   );
 });
 server.requestTimeout = 90_000;

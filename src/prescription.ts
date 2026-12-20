@@ -2,7 +2,7 @@ import express, { Router, type RequestHandler } from "express";
 import { requireUser } from "./auth.js";
 import { config } from "./config.js";
 import { HttpError, sendError, setErrorDetail } from "./errors.js";
-import { GeminiError, readPrescriptionImage } from "./gemini.js";
+import { GeminiError, currentModel, readPrescriptionImage } from "./gemini.js";
 import { rateLimitPerUser } from "./rateLimit.js";
 
 /** JSON body limit. Base64 adds a third, so this fits a photo of about 7.5 MB. */
@@ -166,8 +166,10 @@ prescriptionRouter.post(
     }
     try {
       const raw = await readPrescriptionImage(image.data, image.mimeType);
+      res.locals.model = currentModel();
       res.json(normalize(raw));
     } catch (err) {
+      res.locals.model = currentModel();
       if (!(err instanceof GeminiError)) throw err;
       setErrorDetail(res, err.detail);
       sendError(

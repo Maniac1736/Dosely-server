@@ -1,5 +1,13 @@
-import { ApiError, GoogleGenAI, Type, type Schema } from "@google/genai";
+import { ApiError, GoogleGenAI, Type, type GenerateContentParameters, type Schema } from "@google/genai";
 import { config } from "./config.js";
+import { shortDetail } from "./errors.js";
+
+/** Used when the API says GEMINI_MODEL does not exist. */
+export const FALLBACK_MODEL = "gemini-2.5-flash";
+let activeModel = config.geminiModel;
+
+/** The model requests go to now: GEMINI_MODEL, or FALLBACK_MODEL once GEMINI_MODEL was not found. */
+export const currentModel = () => activeModel;
 
 // Created on first use so the server can start before GEMINI_API_KEY is set.
 let ai: GoogleGenAI | undefined;
@@ -123,32 +131,54 @@ function toGeminiError(err: unknown): GeminiError {
   return new GeminiError(status, `gemini ${status} ${message}`);
 }
 
+/**
+ * Calls generateContent on the active model. If the API answers 404 (model not found), switches to
+ * FALLBACK_MODEL for the rest of the process, logs it once, and retries.
+ */
+async function generate(params: Omit<GenerateContentParameters, "model">): Promise<string | undefined> {
+  const model = activeModel;
+  try {
+    return (await client().models.generateContent({ ...params, model })).text;
+  } catch (err) {
+    const error = toGeminiError(err);
+    if (error.status !== 404 || model === FALLBACK_MODEL) throw error;
+    if (activeModel === model) {
+      activeModel = FALLBACK_MODEL;
+      console.warn(
+        JSON.stringify({
+          level: "warn",
+          msg: `Gemini model "${model}" not found, using "${FALLBACK_MODEL}" instead. Fix GEMINI_MODEL.`,
+          error: shortDetail(error.detail),
+        }),
+      );
+    }
+    try {
+      return (await client().models.generateContent({ ...params, model: activeModel })).text;
+    } catch (retryErr) {
+      throw toGeminiError(retryErr);
+    }
+  }
+}
+
 /** Sends the image to Gemini and returns the parsed (not yet validated) JSON. */
 export async function readPrescriptionImage(imageBase64: string, mimeType: string): Promise<unknown> {
-  let text: string | undefined;
-  try {
-    const response = await client().models.generateContent({
-      model: config.geminiModel,
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { inlineData: { mimeType, data: imageBase64 } },
-            { text: "Transcribe this prescription following the rules." },
-          ],
-        },
-      ],
-      config: {
-        systemInstruction,
-        responseMimeType: "application/json",
-        responseSchema,
-        temperature: 0,
+  const text = await generate({
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { inlineData: { mimeType, data: imageBase64 } },
+          { text: "Transcribe this prescription following the rules." },
+        ],
       },
-    });
-    text = response.text;
-  } catch (err) {
-    throw toGeminiError(err);
-  }
+    ],
+    config: {
+      systemInstruction,
+      responseMimeType: "application/json",
+      responseSchema,
+      temperature: 0,
+    },
+  });
   if (!text) throw new GeminiError(null, "gemini empty response");
   try {
     return JSON.parse(text);
