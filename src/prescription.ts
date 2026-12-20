@@ -1,11 +1,13 @@
 import express, { Router, type RequestHandler } from "express";
 import { requireUser } from "./auth.js";
 import { config } from "./config.js";
-import { sendError } from "./errors.js";
+import { HttpError, sendError } from "./errors.js";
 import { GeminiError, readPrescriptionImage } from "./gemini.js";
 import { rateLimitPerUser } from "./rateLimit.js";
 
-const MAX_BASE64_LENGTH = 4 * 1024 * 1024; // ~3 MB image
+/** JSON body limit. Base64 adds a third, so this fits a photo of about 7.5 MB. */
+const BODY_LIMIT = "10mb";
+const MAX_BASE64_LENGTH = 10 * 1024 * 1024;
 const MAGIC: Record<string, number[]> = {
   "image/jpeg": [0xff, 0xd8, 0xff],
   "image/png": [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
@@ -39,18 +41,21 @@ type Prescription = {
 
 // ---------- input validation ----------
 
-export function parseImage(body: unknown): { data: string; mimeType: string } | string {
-  if (typeof body !== "object" || body === null) return "Request body must be a JSON object.";
+export function parseImage(body: unknown): { data: string; mimeType: string } | HttpError {
+  const bad = (message: string) => new HttpError(400, "bad_image", message);
+  if (typeof body !== "object" || body === null) return bad("Request body must be a JSON object.");
   const { imageBase64, mimeType } = body as Record<string, unknown>;
-  if (mimeType !== "image/jpeg" && mimeType !== "image/png") return 'mimeType must be "image/jpeg" or "image/png".';
-  if (typeof imageBase64 !== "string" || imageBase64.length === 0) return "imageBase64 must be a non-empty string.";
+  if (mimeType !== "image/jpeg" && mimeType !== "image/png") return bad('mimeType must be "image/jpeg" or "image/png".');
+  if (typeof imageBase64 !== "string" || imageBase64.length === 0) return bad("imageBase64 must be a non-empty string.");
 
   const data = imageBase64.replace(/^data:image\/(?:jpeg|png);base64,/, "").replace(/\s+/g, "");
-  if (data.length > MAX_BASE64_LENGTH) return "The image is too large. Please use a photo under 3 MB.";
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return "imageBase64 is not valid base64.";
+  if (data.length > MAX_BASE64_LENGTH) {
+    return new HttpError(413, "too_large", "The image is too large. Please use a smaller photo.");
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return bad("imageBase64 is not valid base64.");
 
   const head = Buffer.from(data.slice(0, 24), "base64");
-  if (!MAGIC[mimeType]!.every((byte, i) => head[i] === byte)) return `The image is not a valid ${mimeType} file.`;
+  if (!MAGIC[mimeType]!.every((byte, i) => head[i] === byte)) return bad(`The image is not a valid ${mimeType} file.`);
   return { data, mimeType };
 }
 
@@ -150,12 +155,12 @@ prescriptionRouter.post(
   "/v1/read-prescription",
   requireConfigured,
   requireUser, // authenticate before parsing a large body
-  express.json({ limit: "4200kb" }),
+  express.json({ limit: BODY_LIMIT }),
   rateLimitPerUser(20, 60 * 60 * 1000),
   async (req, res) => {
     const image = parseImage(req.body);
-    if (typeof image === "string") {
-      sendError(res, 400, "invalid_request", image);
+    if (image instanceof HttpError) {
+      sendError(res, image.status, image.code, image.message);
       return;
     }
     try {

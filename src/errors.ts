@@ -24,7 +24,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   // Errors raised by express.json() carry a `type`.
   const type = (err as { type?: string })?.type;
   if (type === "entity.too.large") {
-    sendError(res, 400, "image_too_large", "The image is too large. Please use a photo under 3 MB.");
+    sendError(res, 413, "too_large", "The image is too large. Please use a smaller photo.");
     return;
   }
   if (type === "entity.parse.failed" || type === "encoding.unsupported" || type === "charset.unsupported") {
