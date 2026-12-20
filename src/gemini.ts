@@ -160,6 +160,11 @@ async function generate(params: Omit<GenerateContentParameters, "model">): Promi
   }
 }
 
+/** Tiny text-only call to check the key and model. Resolves when Gemini answers at all. */
+export async function checkGemini(): Promise<void> {
+  await generate({ contents: "Reply with the word OK.", config: { temperature: 0 } });
+}
+
 /** Sends the image to Gemini and returns the parsed (not yet validated) JSON. */
 export async function readPrescriptionImage(imageBase64: string, mimeType: string): Promise<unknown> {
   const text = await generate({

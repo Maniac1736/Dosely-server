@@ -3,6 +3,7 @@ import cors from "cors";
 import express, { type RequestHandler } from "express";
 import { config } from "./config.js";
 import { errorHandler, sendError } from "./errors.js";
+import { healthRouter } from "./health.js";
 import { prescriptionRouter } from "./prescription.js";
 
 const app = express();
@@ -54,11 +55,7 @@ app.use(
   }),
 );
 
-// Health check for Deployxa: always 200 once the process is up, even before env vars are set.
-app.get(["/", "/health"], (_req, res) => {
-  res.json({ ok: true, configured: config.configured });
-});
-
+app.use(healthRouter);
 app.use(prescriptionRouter);
 
 app.use((_req, res) => sendError(res, 404, "not_found", "Not found."));
