@@ -2,6 +2,9 @@
 
 The backend for the Dosely medicine reminder app. It takes a photo of a prescription, reads it with Google Gemini, and returns the medicines as structured JSON the app can turn into reminders.
 
+- **Live server:** https://dosely-server.deployxa.online ([`/health`](https://dosely-server.deployxa.online/health) returns `{"ok":true,"configured":true}`)
+- **App:** [Maniac1736/Dosely](https://github.com/Maniac1736/Dosely), the Expo and React Native app that calls this server
+
 - **Reads, never prescribes.** Gemini is told to transcribe only what is written. It must never invent, suggest or change a medicine or dose. Anything unclear comes back as `null` and is listed in that medicine's `uncertain` list, so the app can ask the user to check it.
 - **Checks the model's output.** Every field is validated again on the server. A malformed value becomes `null` and is flagged.
 - **Understands Indian prescriptions.** `1-0-1`, `BD`, `TDS`, `HS`, `SOS`, `AC`/`PC`, `x 5 days` and more.
